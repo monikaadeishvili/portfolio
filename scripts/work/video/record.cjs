@@ -6,6 +6,8 @@
  * 30 fps and cropped with sharp, then ./encode.swift writes the H.264 MP4.
  * usage: node scripts/work/video/record.cjs web|phone <tmp-dir> <encoder-binary>
  *   (build the encoder: swiftc -O scripts/work/video/encode.swift -o <encoder-binary>)
+ * Then shrink the MP4 for the web (about 5x smaller, looks the same; crf 26 for web, 29 for phone):
+ *   ffmpeg -i in.mp4 -an -c:v libx264 -preset veryslow -tune animation -crf 26 -pix_fmt yuv420p -g 240 -movflags +faststart out.mp4
  */
 const path = require('path')
 const fs = require('fs')

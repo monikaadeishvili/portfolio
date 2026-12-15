@@ -21,7 +21,8 @@ import { SEC_ID } from '../../worlds'
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /** one device frame; with several screens it changes page in turn, and with a
- *  recording it plays while in view (./workFx.ts) */
+ *  recording it plays while in view (./workFx.ts); nothing of the video is
+ *  fetched before that, the poster stands in */
 function Screen({ m }: { m: WorkMedia }) {
   const many = m.files.length > 1
   return (
@@ -49,7 +50,7 @@ function Screen({ m }: { m: WorkMedia }) {
               muted
               loop
               playsInline
-              preload="metadata"
+              preload="none"
             />
           ) : (
             m.files.map((f, i) => (

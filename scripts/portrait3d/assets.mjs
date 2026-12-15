@@ -3,7 +3,7 @@ const PUB = '/Users/mono/Desktop/momo design/website/public'
 // 1) the photo: cut-out, 1800px tall, WebP with alpha
 const meta = await sharp('cut-clean.png').metadata()
 const H = 1800, W = Math.round(meta.width * H / meta.height)
-await sharp('cut-clean.png').resize(W, H, { kernel: 'lanczos3' }).webp({ quality: 90, alphaQuality: 95, effort: 6, smartSubsample: true }).toFile(`${PUB}/monika-new.webp`)
+await sharp('cut-clean.png').resize(W, H, { kernel: 'lanczos3' }).webp({ quality: 72, alphaQuality: 85, effort: 6, smartSubsample: true }).toFile(`${PUB}/monika-new.webp`)
 // 2) depth: normalise over the figure, fill the background from the figure, soften
 const DW = 600, DH = Math.round(DW * meta.height / meta.width)
 const depth = await sharp('depth-raw.png').resize(DW, DH).greyscale().raw().toBuffer()
