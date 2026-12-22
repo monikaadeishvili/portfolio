@@ -1,10 +1,8 @@
 import sharp from '/Users/mono/Desktop/momo design/website/node_modules/sharp/lib/index.js'
 const PUB = '/Users/mono/Desktop/momo design/website/public'
-// 1) the photo: cut-out, 1800px tall, WebP with alpha
+// the depth map only; the photo itself comes from export.mjs
 const meta = await sharp('cut-clean.png').metadata()
-const H = 1800, W = Math.round(meta.width * H / meta.height)
-await sharp('cut-clean.png').resize(W, H, { kernel: 'lanczos3' }).webp({ quality: 72, alphaQuality: 85, effort: 6, smartSubsample: true }).toFile(`${PUB}/monika-new.webp`)
-// 2) depth: normalise over the figure, fill the background from the figure, soften
+// depth: normalise over the figure, fill the background from the figure, soften
 const DW = 600, DH = Math.round(DW * meta.height / meta.width)
 const depth = await sharp('depth-raw.png').resize(DW, DH).greyscale().raw().toBuffer()
 const alpha = await sharp('cut-clean.png').resize(DW, DH).extractChannel(3).raw().toBuffer()
@@ -32,4 +30,4 @@ for (let i = 0; i < N; i++) { if (filled[i] < 0) filled[i] = 0
   if (inside[i]) { const t = Math.min(1, dist[i] / 10); filled[i] = filled[i] * (0.86 + 0.14 * t * (2 - t)) } }
 const out = Buffer.alloc(N); for (let i = 0; i < N; i++) out[i] = Math.round(filled[i] * 255)
 await sharp(out, { raw: { width: DW, height: DH, channels: 1 } }).blur(1.4).png({ compressionLevel: 9 }).toFile(`${PUB}/monika-new-depth.png`)
-console.log('photo', W, H, 'depth', DW, DH, 'lo/hi', lo, hi, 'fill iters', it)
+console.log('depth', DW, DH, 'lo/hi', lo, hi, 'fill iters', it)
