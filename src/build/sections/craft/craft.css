@@ -604,7 +604,7 @@
 
 /* -- 2 · the rules: a staircase of plates */
 .hk-r2 {
-  padding: 96px 0 64px 16px;
+  padding: 96px 0 96px 16px;
 }
 .hk-rules {
   display: flex;
@@ -659,13 +659,6 @@
   .hk-rule:hover .hk-rule-big {
     translate: 6px 0;
   }
-}
-.bf-craft .hk-out {
-  margin: 40px 24px 0 0;
-  text-align: right;
-  font-family: var(--f-ui);
-  font-size: 19px;
-  color: var(--k-mute);
 }
 
 /* -- phone */
@@ -784,10 +777,6 @@
 }
 .bstage[data-lay='narrow'] .hk-rule-line {
   font-size: 15px;
-}
-.bstage[data-lay='narrow'] .bf-craft .hk-out {
-  font-size: 15px;
-  margin-right: 0;
 }
 
 /* -- reduced motion / static: one readable page, no pan, no 3-D */
