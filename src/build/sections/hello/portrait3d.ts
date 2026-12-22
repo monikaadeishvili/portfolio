@@ -106,16 +106,16 @@ uniform sampler2D uImg;
 uniform sampler2D uDepth;
 uniform float uLook;   // 1 photo, 2 depth (debug)
 void main() {
+  // premultiplied: the matte's own soft edge carries the stray hairs and the fringe
   vec4 t = texture(uImg, vUv);
-  // crisp, anti-aliased silhouette from the cut-out's alpha
-  float a = clamp((t.a - 0.5) / max(fwidth(t.a), 1e-3) + 0.5, 0.0, 1.0);
+  float a = t.a;
   if (a <= 0.002) discard;
   vec3 N = normalize(vN);
   if (!gl_FrontFacing) N = -N;
   float diff = max(dot(N, normalize(vec3(-0.45, 0.6, 0.7))), 0.0);
   // the original photo, with a breath of the relief's light
-  vec3 c = uLook < 1.5 ? t.rgb * mix(1.0, 0.88 + 0.26 * diff, 0.25) : vec3(texture(uDepth, vUv).r);
-  o = vec4(c * a, a);
+  vec3 c = uLook < 1.5 ? t.rgb * mix(1.0, 0.88 + 0.26 * diff, 0.25) : vec3(texture(uDepth, vUv).r * a);
+  o = vec4(c, a);
 }
 `
 
@@ -515,6 +515,7 @@ export class Portrait3D {
         if (!this.renderer || this.lost) return
         this.aspect = im.naturalWidth / im.naturalHeight
         const tex = new Texture(im)
+        tex.premultiplyAlpha = true // so the smaller mips don't pull hidden colour into the edges
         tex.generateMipmaps = true
         tex.minFilter = LinearMipmapLinearFilter
         tex.magFilter = LinearFilter

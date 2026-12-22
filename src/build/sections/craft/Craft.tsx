@@ -200,7 +200,6 @@ export function Craft({ lay, live }: SectionProps) {
               </li>
             ))}
           </ul>
-          <Reveal id="c-out" mode="type" segs={['That is how I think. Next, the proof.']} className="hk-out" order={3} label="Paragraph / Out" />
         </Region>
       </div>
     </Artboard>
