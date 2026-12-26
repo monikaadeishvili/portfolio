@@ -7,8 +7,9 @@
  * a browser window, a TV or phones; a thin timeline along the bottom keeps your
  * place and the whole board washes faintly in each project's colour.
  */
-import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { CHAPTERS, TALLY, WORK, type WorkMedia } from '../../../content/story'
+import { afterBoot } from '../../../boot'
 import { Region, Reveal } from '../../parts'
 import { Artboard, type SectionProps } from '../Artboard'
 import { Tally } from './Tally'
@@ -43,7 +44,7 @@ function Screen({ m }: { m: WorkMedia }) {
           {m.video ? (
             <video
               src={`/work/${m.video}.mp4`}
-              poster={`/work/${m.files[0]}.webp`}
+              data-poster={`/work/${m.files[0]}.webp`}
               aria-label={m.alts[0]}
               width={m.w}
               height={m.h}
@@ -54,7 +55,7 @@ function Screen({ m }: { m: WorkMedia }) {
             />
           ) : (
             m.files.map((f, i) => (
-              <img key={i} src={`/work/${f}.webp`} alt={m.alts[i]} width={m.w} height={m.h} decoding="async" fetchPriority="low" data-s={i === 0 ? 'on' : 'park'} />
+              <img key={i} data-src={`/work/${f}.webp`} alt={m.alts[i]} width={m.w} height={m.h} decoding="async" fetchPriority="low" data-s={i === 0 ? 'on' : 'park'} />
             ))
           )}
         </div>
@@ -65,6 +66,22 @@ function Screen({ m }: { m: WorkMedia }) {
 
 export function Proof({ lay, live }: SectionProps) {
   const rootRef = useRef<HTMLDivElement>(null)
+
+  // the screens' pictures (~1.5 MB) are fetched once the page has opened, not
+  // while the visitor is waiting for Hello
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    return afterBoot(() => {
+      root.querySelectorAll<HTMLVideoElement>('video[data-poster]').forEach((v) => (v.poster = v.dataset.poster!))
+      root.querySelectorAll<HTMLImageElement>('img[data-src]').forEach((img) => {
+        img.src = img.dataset.src!
+        // decode every page up front, so a page change never waits on (or
+        // stutters over) decoding the image that slides in
+        if (img.closest('.is-deck')) img.decode?.().catch(() => {})
+      })
+    })
+  }, [live, lay])
 
   useLayoutEffect(() => {
     const root = rootRef.current

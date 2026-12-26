@@ -10,6 +10,7 @@
  * cursor. The model tilts toward the pointer and sways gently.
  */
 import { registerPickSource } from '../../../canvas/colorSample'
+import { opened } from '../../../boot'
 import { offsetIn } from '../../../scene/layout'
 import { scene } from '../../../scene/store'
 import { project, unproject, type Geo, type Proj } from '../../camera'
@@ -61,11 +62,16 @@ export function mountPortrait(board: HTMLElement) {
   let gl: Renderer = pending()
   const sized: [number, number] = [0, 0]
   fig.dataset.gl = 'wait'
-  import('./portrait3d').then(
-    (m) => {
+  // downloaded early (the code from main.tsx, her depth map from here), built
+  // once the page has opened; holding the image keeps it from being fetched twice
+  let depthMap: HTMLImageElement | null = new Image()
+  depthMap.src = DEPTH
+  Promise.all([import('./portrait3d'), opened]).then(
+    ([m]) => {
       if (disposed) return
       const r = new m.Portrait3D(canvas, SRC, DEPTH, () => {
         dirty = true
+        depthMap = null
         fig.dataset.gl = r.ok ? '1' : '0'
       })
       gl = r
@@ -378,6 +384,7 @@ export function mountPortrait(board: HTMLElement) {
   }
   return () => {
     disposed = true
+    depthMap = null
     unPick()
     off()
     if (import.meta.env.DEV) {

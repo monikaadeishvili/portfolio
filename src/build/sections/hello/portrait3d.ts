@@ -45,6 +45,7 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
 } from 'three'
+import { breathe, compileFor, quietChecks } from '../../three/warm'
 
 export interface Portrait3DFrame {
   time: number
@@ -506,12 +507,15 @@ export class Portrait3D {
       if (import.meta.env.DEV) console.info('[portrait3d] WebGL unavailable', err)
       return
     }
+    quietChecks(this.renderer)
     this.renderer.setClearColor(0x000000, 0)
     canvas.addEventListener('webglcontextlost', this.onLost)
     this.ok = true
+    // the shaders build in the background while the pictures download
+    const compiled = this.compile()
 
     Promise.all([loadImage(src), loadImage(depthSrc)]).then(
-      ([im, dm]) => {
+      async ([im, dm]) => {
         if (!this.renderer || this.lost) return
         this.aspect = im.naturalWidth / im.naturalHeight
         const tex = new Texture(im)
@@ -541,8 +545,13 @@ export class Portrait3D {
         this.depthTex.magFilter = LinearFilter
         this.depthTex.minFilter = LinearFilter
         this.depthTex.needsUpdate = true
+        // one heavy step per task, so the page keeps moving in between
+        await breathe()
         this.buildRelief(d8, dw, dh)
+        await breathe()
         this.buildGrains(d8, ppx, dw, dh)
+        await compiled
+        if (!this.renderer || this.lost) return
         this.meshMat.uniforms.uImg.value = this.img
         this.meshMat.uniforms.uDepth.value = this.depthTex
         this.ready = true
@@ -553,6 +562,24 @@ export class Portrait3D {
         onReady()
       },
     )
+  }
+
+  /** have the three programs ready before the first draw (which would block on them) */
+  private async compile() {
+    const r = this.renderer
+    if (!r) return
+    const rt = new WebGLRenderTarget(4, 4, { depthBuffer: false })
+    const g = new BufferGeometry()
+    g.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3))
+    const pts = new Scene().add(new Points(g, this.ptsMat))
+    const mesh = new Scene().add(new Mesh(g, this.meshMat))
+    try {
+      await Promise.all([compileFor(r, pts, this.cam3, rt), compileFor(r, mesh, this.cam3, rt), compileFor(r, this.compScene, this.compCam, null)])
+    } catch {
+      /* compiled on first use instead */
+    }
+    rt.dispose()
+    g.dispose()
   }
 
   /** bilinear depth (0..1) at plane uv (v = 0 bottom) */
@@ -637,6 +664,14 @@ export class Portrait3D {
     const pos: number[] = []
     const col: number[] = []
     const rn: number[] = []
+    /** a grain's colour: navy → blue → periwinkle by tone (no array per grain) */
+    const ink = (t: number) => {
+      const lo = t < 0.5
+      const A = lo ? NAVY : BLUE
+      const B = lo ? BLUE : PERI
+      const k = lo ? t / 0.5 : (t - 0.5) / 0.5
+      col.push(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k, t)
+    }
     for (let y = 0; y < dh; y++) {
       for (let x = 0; x < dw; x++) {
         const i = y * dw + x
@@ -648,8 +683,7 @@ export class Portrait3D {
         const v = 1 - vTop
         const z = (this.depthAt(d8, dw, dh, u, v) - 0.5) * DEPTH
         pos.push((u - 0.5) * this.aspect * FIT, (v - 0.5) * FIT, z * FIT)
-        const c = t < 0.5 ? NAVY.map((n, j) => n + (BLUE[j] - n) * (t / 0.5)) : BLUE.map((n, j) => n + (PERI[j] - n) * ((t - 0.5) / 0.5))
-        col.push(c[0], c[1], c[2], t)
+        ink(t)
         rn.push(rnd(), rnd(), rnd(), rnd())
       }
     }
@@ -694,8 +728,7 @@ export class Portrait3D {
       const z = (this.depthAt(d8, dw, dh, u, v) - 0.5) * DEPTH
       pos.push((u - 0.5) * this.aspect * FIT, (v - 0.5) * FIT, z * FIT)
       const t = rnd()
-      const c = t < 0.5 ? NAVY.map((n, j) => n + (BLUE[j] - n) * (t / 0.5)) : BLUE.map((n, j) => n + (PERI[j] - n) * ((t - 0.5) / 0.5))
-      col.push(c[0], c[1], c[2], t)
+      ink(t)
       rn.push(rnd(), rnd(), rnd(), rnd())
       kind.push(1)
     }
@@ -703,8 +736,7 @@ export class Portrait3D {
     for (let m = 0; m < AMBIENT; m++) {
       pos.push(rnd() * 12 - 6, rnd() * 12 - 6, (rnd() - 0.4) * 0.3)
       const t = 0.35 + rnd() * 0.65
-      const c = t < 0.5 ? NAVY.map((n, j) => n + (BLUE[j] - n) * (t / 0.5)) : BLUE.map((n, j) => n + (PERI[j] - n) * ((t - 0.5) / 0.5))
-      col.push(c[0], c[1], c[2], t)
+      ink(t)
       rn.push(rnd(), rnd(), rnd(), rnd())
       kind.push(2)
     }

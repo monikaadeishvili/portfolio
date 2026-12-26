@@ -279,7 +279,9 @@ export function Stage2({ bp, reduced }: { bp: Breakpoint; reduced: boolean }) {
       if (alive && !reduced && document.documentElement.classList.contains('is-booting') === false) build()
     })
     const fontsIn = Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => window.setTimeout(r, 1500))])
-    fontsIn.then(() => {
+    // …and the bubble's shader, so the page never opens without it
+    const bubbleIn = Promise.race([bubble?.built ?? Promise.resolve(), new Promise((r) => window.setTimeout(r, 1500))])
+    Promise.all([fontsIn, bubbleIn]).then(() => {
       if (!alive) return
       if (!reduced) build()
       if (deep > 0) goPage(deep, { push: false, fly: false })

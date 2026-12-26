@@ -8,12 +8,15 @@
  */
 import {
   AdditiveBlending,
+  BackSide,
+  BoxGeometry,
   BufferGeometry,
   Color,
   DirectionalLight,
   Euler,
   Float32BufferAttribute,
   Group,
+  HalfFloatType,
   HemisphereLight,
   InstancedMesh,
   LineBasicMaterial,
@@ -21,14 +24,18 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshDepthMaterial,
   MeshPhysicalMaterial,
   NeutralToneMapping,
+  NoToneMapping,
+  OrthographicCamera,
   PCFSoftShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
   Quaternion,
   Raycaster,
+  RGBADepthPacking,
   Scene,
   ShadowMaterial,
   SphereGeometry,
@@ -37,11 +44,14 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  WebGLRenderTarget,
   Plane,
+  type Material,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { COLORS, FORMS, HERO_PILL, KIT_COUNT, PART_COLOR, pathAt, rnd, SHELF_GRID, START, TYPES, type PartType } from './kitForms'
+import { breathe, compileFor, quietChecks } from './warm'
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -106,6 +116,7 @@ export class KitScene {
     this.ok = !!r
     if (!r) return
     this.r = r
+    quietChecks(r)
     r.outputColorSpace = SRGBColorSpace
     r.toneMapping = NeutralToneMapping
     r.toneMappingExposure = 1.0
@@ -113,14 +124,8 @@ export class KitScene {
     r.shadowMap.enabled = !narrow
     r.shadowMap.type = PCFSoftShadowMap
 
-    // light: a procedural room for soft reflections, a warm key, a lime rim
-    const pm = new PMREMGenerator(r)
-    const env = new RoomEnvironment()
-    const rt = pm.fromScene(env, 0.04)
-    this.scene.environment = rt.texture
+    // light: a procedural room for soft reflections (built in warm), a warm key, a lime rim
     this.scene.environmentIntensity = 0.55
-    this.pmremTarget = rt
-    pm.dispose()
     const key = new DirectionalLight('#FFE2C4', 2.4)
     key.position.set(4, 7, 6)
     key.castShadow = !narrow
@@ -226,10 +231,69 @@ export class KitScene {
     this.root.scale.setScalar(narrow ? 1 : 0.92)
   }
 
-  /** compile shaders up front so the first visible frame has no hitch */
-  warm() {
-    if (!this.r) return Promise.resolve()
-    return this.r.compileAsync(this.scene, this.cam).catch(() => {})
+  /** the soft reflections, then every shader, all before the first visible
+   *  frame and without holding the page up while the driver works */
+  async warm() {
+    if (!this.r) return
+    try {
+      await this.buildRoom()
+      if (!this.r) return
+      await Promise.all([compileFor(this.r, this.scene, this.cam, null), this.compileShadows()])
+    } catch {
+      /* whatever is missing gets compiled on first use */
+    }
+  }
+
+  /** the reflections' room, baked once into a blurred cube map */
+  private async buildRoom() {
+    const r = this.r!
+    const pm = new PMREMGenerator(r)
+    const env = new RoomEnvironment()
+    // the generator compiles its programs mid-bake, blocking on each: have the
+    // same ones ready first (same materials, same kind of target, no tone mapping)
+    const gen = pm as unknown as { _setSize?(n: number): void; _allocateTargets?(): WebGLRenderTarget; _blurMaterial?: Material | null }
+    const rt = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false })
+    const box = new BoxGeometry()
+    const quad = new PlaneGeometry()
+    const back = new MeshBasicMaterial({ side: BackSide, depthWrite: false, depthTest: false })
+    const tone = r.toneMapping
+    r.toneMapping = NoToneMapping
+    const jobs = [compileFor(r, env, this.cam, rt), compileFor(r, new Mesh(box, back), this.cam, rt)]
+    gen._setSize?.(256)
+    gen._allocateTargets?.().dispose()
+    if (gen._blurMaterial) jobs.push(compileFor(r, new Mesh(quad, gen._blurMaterial), new OrthographicCamera(), rt))
+    r.toneMapping = tone
+    await Promise.all(jobs)
+    if (this.r) {
+      const out = pm.fromScene(env, 0.04)
+      this.scene.environment = out.texture
+      this.pmremTarget = out
+      await breathe()
+    }
+    pm.dispose()
+    env.dispose()
+    rt.dispose()
+    box.dispose()
+    quad.dispose()
+    back.dispose()
+  }
+
+  /** the shadow pass draws with its own depth shaders, which compileAsync skips */
+  private async compileShadows() {
+    const r = this.r!
+    if (!r.shadowMap.enabled) return
+    const rt = new WebGLRenderTarget(4, 4)
+    const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: BackSide })
+    const casters = new Scene()
+    this.meshes.forEach((m) => {
+      const c = new InstancedMesh(m.geometry, depth, m.count)
+      c.instanceColor = m.instanceColor
+      casters.add(c)
+    })
+    casters.add(new Mesh(this.slab.geometry, depth))
+    await compileFor(r, casters, this.cam, rt)
+    // the depth material is let go only once the real pass holds the programs
+    this.mats.push(depth, rt)
   }
 
   resize(w: number, h: number, pr: number) {
