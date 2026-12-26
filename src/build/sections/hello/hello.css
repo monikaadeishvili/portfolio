@@ -614,6 +614,50 @@
   opacity: 0;
 }
 
+/* -- the snow (./snow.ts places and sizes it to what the window shows) */
+.h-snow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  visibility: hidden;
+  pointer-events: none;
+}
+.h-snow canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* the snowball's handle: grab and throw (the canvas draws its own hand cursor) */
+.h-ball {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* the pen, hand and picker tools keep their own press */
+.bstage:not([data-tool='move']) .h-ball {
+  pointer-events: none;
+}
+html:not(.is-coarse) .bstage:has(.h-ball:hover) .cur-you .cur-arrow,
+html.is-ball-held .cur-you .cur-arrow {
+  display: none;
+}
+html:not(.is-coarse) .bstage:has(.h-ball:hover) .cur-you .cur-hand,
+html.is-ball-held .cur-you .cur-hand {
+  display: block;
+  transition: transform 140ms var(--ease-out);
+}
+html.is-ball-held .cur-you .cur-hand {
+  transform: scale(0.84) rotate(-8deg);
+}
+
 /* ========================================== State A: the bland twins */
 .h-def {
   position: absolute;

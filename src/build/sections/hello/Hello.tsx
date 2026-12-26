@@ -19,6 +19,7 @@ import { Artboard, type SectionProps } from '../Artboard'
 import { TasteSwitch } from './TasteSwitch'
 import { mountTaste, taste } from './taste'
 import { mountPortrait } from './portraitFx'
+import { mountSnow } from './snow'
 import { mountRibbons, mountWw } from './wwMarquee'
 import './hello.css'
 
@@ -324,7 +325,9 @@ export function Hello({ lay, live, onNav }: SectionProps) {
     const b = mountPortrait(board)
     const d = mountWw(board)
     const r = mountRibbons(board)
+    const s = mountSnow(board)
     return () => {
+      s()
       r()
       d()
       b()
@@ -524,6 +527,8 @@ export function Hello({ lay, live, onNav }: SectionProps) {
           </div>
         </div>
       </Region>
+      {/* falling snow over the board (./snow.ts); live canvas only */}
+      {live && <div className="h-snow" aria-hidden="true" />}
     </Artboard>
   )
 }
