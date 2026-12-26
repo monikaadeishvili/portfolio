@@ -21,6 +21,41 @@ import { SEC_ID } from '../../worlds'
 const pad = (n: number) => String(n).padStart(2, '0')
 const HOLD = 2.6 // seconds on each page
 
+/**
+ * Chrome slows the whole page to the pace of a playing <video>: with a 30 fps
+ * recording on screen, everything else (scrolling included) drops to 30 fps on
+ * a 60 or 120 Hz display. So there each new frame is copied to a canvas in the
+ * same place and the video itself is not shown; the page keeps its full rate.
+ * Other browsers don't do this, and keep the plain video.
+ */
+function mirror(v: HTMLVideoElement) {
+  if (!('userAgentData' in navigator) || !v.requestVideoFrameCallback) return () => {}
+  let c: HTMLCanvasElement | null = null
+  let ctx: CanvasRenderingContext2D | null = null
+  let id = 0
+  const draw = () => {
+    if (!c) {
+      c = document.createElement('canvas')
+      c.width = v.videoWidth
+      c.height = v.videoHeight
+      c.setAttribute('role', 'img')
+      c.setAttribute('aria-label', v.getAttribute('aria-label') ?? '')
+      ctx = c.getContext('2d', { alpha: false })
+      if (!ctx) return // the video simply stays
+      v.after(c)
+    }
+    ctx!.drawImage(v, 0, 0, c.width, c.height)
+    v.style.display = 'none'
+    id = v.requestVideoFrameCallback(draw)
+  }
+  id = v.requestVideoFrameCallback(draw)
+  return () => {
+    v.cancelVideoFrameCallback(id)
+    c?.remove()
+    v.style.display = ''
+  }
+}
+
 export function mountWork(root: HTMLElement, region: number) {
   const q1 = <E extends Element = HTMLElement>(s: string) => root.querySelector<E>(s)
   const clip = q1('.pw-clip')
@@ -61,13 +96,10 @@ export function mountWork(root: HTMLElement, region: number) {
     // decks start out of step, so neighbours don't all change at once
     next: 1.4 + (k % 3) * 0.8,
   }))
-  // decode every page up front, so a page change never waits on (or stutters
-  // over) decoding the image that slides in
-  decks.forEach((d) => d.imgs.forEach((img) => img.decode?.().catch(() => {})))
   /** screen recordings: they play while their frame is in view */
   const vids = Array.from(track.querySelectorAll<HTMLVideoElement>('.pw-shot video')).map((v) => {
     v.muted = true // autoplay without a gesture needs the property, not just the attribute
-    return { v, el: v.closest<HTMLElement>('.pw-m') ?? v, on: false, mid: 0, w: 0 }
+    return { v, el: v.closest<HTMLElement>('.pw-m') ?? v, on: false, mid: 0, w: 0, unmirror: mirror(v) }
   })
   const play = (o: (typeof vids)[number], on: boolean) => {
     if (o.on === on) return
@@ -313,6 +345,9 @@ export function mountWork(root: HTMLElement, region: number) {
       if (d.shot) delete d.shot.dataset.dir
       d.imgs.forEach((img, n) => (img.dataset.s = n === 0 ? 'on' : 'park'))
     })
-    vids.forEach((o) => play(o, false))
+    vids.forEach((o) => {
+      play(o, false)
+      o.unmirror()
+    })
   }
 }

@@ -474,7 +474,7 @@ export function startLoop(ctx: LoopCtx) {
     wob += wobV * dt
     const intro = live.intro
     const alpha = S.vis * Math.min(1, intro * 1.5)
-    if (ctx.bubble && alpha > 0.002) {
+    if (ctx.bubble?.ok && alpha > 0.002) {
       let x0 = 1e9
       let y0 = 1e9
       let x1 = -1e9

@@ -11,6 +11,7 @@
  * during a dive), each into its own target; one full-screen pass composites.
  */
 import * as THREE from 'three'
+import { breathe, compileFor, quietChecks } from './warm'
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js'
 import { BACK_VERT, EYE_FRAG, INK_FRAG, LIB, VERT } from './tripGlsl'
 
@@ -944,6 +945,8 @@ export class TripScene {
   private hueT = 0
   private hueK = 0
   private kickAt = new THREE.Vector2()
+  private narrow = false
+  private gone = false
   private P = new THREE.Vector3()
   private R = new THREE.Vector3()
 
@@ -954,14 +957,14 @@ export class TripScene {
       this.ok = false
       return
     }
+    quietChecks(this.renderer)
     this.renderer.setClearColor(0x000000, 0)
     this.renderer.autoClear = true
     const opts = { depthBuffer: true, samples: narrow ? 0 : 4 }
     this.rtA = new THREE.WebGLRenderTarget(1, 1, opts)
     this.rtB = new THREE.WebGLRenderTarget(1, 1, opts)
     this.atlas = labelAtlas()
-    seed = 7
-    this.dreams = [gardenDream(narrow, this.ptr), toolsDream(narrow, this.ptr), tunnelDream(narrow, this.ptr, this.atlas.tx)]
+    this.narrow = narrow
     this.comp = new THREE.ShaderMaterial({
       uniforms: {
         ...G,
@@ -1033,8 +1036,19 @@ export class TripScene {
     this.quad.add(qm)
   }
 
-  /** fonts for the labels, then compile every program so the first dive never hitches */
+  /** the dreams (one per task, so building them never holds up a frame), fonts
+   *  for the labels, then every program, so the first dive never hitches */
   async warm() {
+    seed = 7
+    const make = [() => gardenDream(this.narrow, this.ptr), () => toolsDream(this.narrow, this.ptr), () => tunnelDream(this.narrow, this.ptr, this.atlas.tx)]
+    const dreams: Dream[] = []
+    for (const m of make) {
+      await breathe()
+      if (this.gone) return
+      dreams.push(m())
+    }
+    this.dreams = dreams
+    this.resize(this.w, this.h, this.pr)
     try {
       await document.fonts.load('600 38px "JetBrains Mono Variable"')
     } catch {
@@ -1043,9 +1057,13 @@ export class TripScene {
     this.atlas.draw()
     for (const d of this.dreams) {
       d.update(0.01, 0, 0.016)
-      await this.renderer.compileAsync(d.scene, d.cam)
+      await breathe()
+      if (this.gone) return
+      // they are drawn into render targets, never straight to the canvas
+      await compileFor(this.renderer, d.scene, d.cam, this.rtB)
     }
-    this.renderer.compile(this.quad, this.qcam)
+    if (this.gone) return
+    await compileFor(this.renderer, this.quad, this.qcam, null)
   }
 
   resize(w: number, h: number, pr: number) {
@@ -1162,6 +1180,7 @@ export class TripScene {
   }
 
   dispose() {
+    this.gone = true
     this.renderer?.dispose()
     this.rtA?.dispose()
     this.rtB?.dispose()

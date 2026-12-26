@@ -195,12 +195,9 @@ export interface BubbleFrame {
 function compile(gl: WebGL2RenderingContext, type: number, src: string) {
   const s = gl.createShader(type)!
   gl.shaderSource(s, src)
+  // the result is asked for once the program is linked (Bubble.finish): asking
+  // here would stop the page until the driver is done
   gl.compileShader(s)
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(s)
-    gl.deleteShader(s)
-    throw new Error(log ?? 'shader compile failed')
-  }
   return s
 }
 
@@ -218,10 +215,16 @@ export class Bubble {
   private ballsDev = new Float32Array(MAX_BALLS * 4)
   private coresDev = new Float32Array(MAX_CORES * 4)
   private lastScissor: [number, number, number, number] | null = null
-  readonly ok: boolean
+  /** false when WebGL2 is unavailable or the shader fails (known once built) */
+  ok: boolean
+  private ready = false
+  /** settles once the shader is built, so the page can open with the bubble there */
+  readonly built: Promise<void>
+  private par: { COMPLETION_STATUS_KHR: number } | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
+    this.built = Promise.resolve()
     this.gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: true, powerPreference: 'high-performance' })
     if (!this.gl) {
       this.ok = false
@@ -233,11 +236,32 @@ export class Bubble {
       gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT))
       gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG))
       gl.linkProgram(prog)
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) ?? 'link failed')
       this.prog = prog
     } catch {
       this.ok = false
       return
+    }
+    this.par = gl.getExtension('KHR_parallel_shader_compile')
+    this.ok = true
+    this.resize()
+    this.built = new Promise((done) => {
+      const poll = () => {
+        if (!this.gl || !this.ok || this.finish()) done()
+        else window.setTimeout(poll, 8)
+      }
+      poll()
+    })
+  }
+
+  /** once the driver has the program: check it and look its inputs up */
+  private finish() {
+    const gl = this.gl
+    if (!gl || !this.prog) return false
+    if (this.ready) return true
+    if (this.par && !gl.getProgramParameter(this.prog, this.par.COMPLETION_STATUS_KHR)) return false
+    if (!gl.getProgramParameter(this.prog, gl.LINK_STATUS)) {
+      this.ok = false
+      return false
     }
     this.vao = gl.createVertexArray()
     gl.bindVertexArray(this.vao)
@@ -250,8 +274,8 @@ export class Bubble {
     for (const n of NAMES) this.loc[n] = gl.getUniformLocation(this.prog, n)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    this.ok = true
-    this.resize()
+    this.ready = true
+    return true
   }
 
   resize() {
@@ -280,7 +304,7 @@ export class Bubble {
 
   render(f: BubbleFrame, time: number) {
     const gl = this.gl
-    if (!gl || !this.ok || !this.prog) return
+    if (!gl || !this.ok || !this.prog || !this.finish()) return
     const dpr = this.dpr
     const H = this.canvas.height
     for (let i = 0; i < MAX_BALLS; i++) {

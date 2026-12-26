@@ -18,10 +18,16 @@ import './styles/ruler.css'
 import './styles/build.css'
 import App, { bootLayout } from './App'
 import { bootReady } from './boot'
+import { scene } from './scene/store'
 
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 window.scrollTo(0, 0)
 bootLayout()
+
+// Hello's portrait code (three.js) is asked for by an effect deep in the page;
+// start its download now, while React sets the page up. Not earlier (a preload
+// in the HTML): there it slows this very script down
+if (!scene.reduced) import('./build/sections/hello/portrait3d').catch(() => {})
 
 // safety net: never leave the cover up if something fails to report ready
 window.setTimeout(bootReady, 6000)
